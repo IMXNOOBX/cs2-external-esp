@@ -20,21 +20,28 @@ bool Esp::InitImpl() {
 
 	this->font = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\consola.ttf", 12.0f, &cfg);
 
-	this->font_merged_icons = io.Fonts->AddFontFromMemoryTTF(
+	static const ImWchar weapon_ranges[] = { 0xE000, 0xE046, 0 };
+	static const ImWchar general_ranges[] = { 0xE100, 0xE108, 0 };
+
+	this->font_merged_icons = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\consola.ttf", 16.0f, &cfg);
+
+	ImFontConfig merge_cfg{};
+	merge_cfg.FontDataOwnedByAtlas = false;
+	merge_cfg.MergeMode = true;
+
+	io.Fonts->AddFontFromMemoryTTF(
 		weapon_icon_font,
 		weapon_icon_font_len,
 		16.0f,
-		&cfg
+		&merge_cfg,
+		weapon_ranges
 	);
 
-	cfg.MergeMode = true;
-
-	static const ImWchar general_ranges[] = { 0xE100, 0xE108, 0 };
 	io.Fonts->AddFontFromMemoryTTF(
 		icons_font,
 		icons_font_len,
 		16.0f,
-		&cfg,
+		&merge_cfg,
 		general_ranges
 	);
 
