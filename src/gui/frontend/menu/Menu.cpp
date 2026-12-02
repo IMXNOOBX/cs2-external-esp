@@ -480,9 +480,9 @@ void Menu::RenderImpl() {
 #endif
 				}
 			}
-			ImGui::EndChild();
-			ImGui::EndChild();
+			ImGui::EndChild(); // ##tab_content
 		}
+		ImGui::EndChild(); // ##main_split
 
 	}
 
