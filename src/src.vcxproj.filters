@@ -197,6 +197,9 @@
     <ClInclude Include="radar\Page.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <CustomBuild Include="radar\Page.html">
+      <Filter>Resource Files</Filter>
+    </CustomBuild>
     <ClInclude Include="external\AsyncLogger\src\concurrency\shared_queue.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>

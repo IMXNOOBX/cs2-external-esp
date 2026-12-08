@@ -403,6 +403,14 @@
     <ClInclude Include="updater\Updater.hpp" />
     <ClInclude Include="core\engine\classes\Weapon.hpp" />
   </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="radar\Page.html">
+      <FileType>Document</FileType>
+      <Command>python &quot;$(ProjectDir)..\scripts\embed-radar-page.py&quot;</Command>
+      <AdditionalInputs>$(ProjectDir)..\scripts\embed-radar-page.py</AdditionalInputs>
+      <Outputs>$(ProjectDir)radar\Page.hpp</Outputs>
+    </CustomBuild>
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

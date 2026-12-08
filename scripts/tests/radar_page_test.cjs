@@ -1,8 +1,8 @@
 const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
-const header = fs.readFileSync(require('node:path').join(__dirname, '../../src/radar/Page.hpp'), 'utf8');
-const script = header.match(/<script>([\s\S]*?)<\/script>/)[1]
+const page = fs.readFileSync(require('node:path').join(__dirname, '../../src/radar/Page.html'), 'utf8');
+const script = page.match(/<script>([\s\S]*?)<\/script>/)[1]
     .replace('void loadMaps();', '').replace('void poll();', '');
 const arcs = [];
 const labels = [];
