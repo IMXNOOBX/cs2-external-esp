@@ -38,6 +38,8 @@ jobs:
           xcopy x64\Release\* release\ /E /I /Y
           copy README.md release\README.md
           copy LICENSE release\LICENSE
+          mkdir release\scripts
+          copy assets\themes\themes.sl release\scripts\themes.sl
 
       - name: Fetch latest cloudflared
         id: cloudflared

@@ -25,14 +25,14 @@ namespace offsets
 		constexpr std::ptrdiff_t m_vOldOrigin = 0x14A4; // Vector
 		constexpr std::ptrdiff_t m_iHealth = 0x34C; // int32
 		constexpr std::ptrdiff_t m_iTeamNum = 0x3E7; // uint8
-		constexpr std::ptrdiff_t m_bIsScoped = 0x1EA0; // bool
-		constexpr std::ptrdiff_t m_ArmorValue = 0x1ED0; // int32
-		constexpr std::ptrdiff_t m_bIsDefusing = 0x1EA2; // bool
+		constexpr std::ptrdiff_t m_bIsScoped = 0x1ED0; // bool
+		constexpr std::ptrdiff_t m_ArmorValue = 0x1F00; // int32
+		constexpr std::ptrdiff_t m_bIsDefusing = 0x1ED2; // bool
 		constexpr std::ptrdiff_t m_vecAbsVelocity = 0x3F8; // Vector
 
 		constexpr std::ptrdiff_t m_pGameSceneNode = 0x330; // CGameSceneNode*
 
-		constexpr std::ptrdiff_t m_entitySpottedState = 0x1E88; // EntitySpottedState_t
+		constexpr std::ptrdiff_t m_entitySpottedState = 0x1EB8; // EntitySpottedState_t
 		constexpr std::ptrdiff_t m_bSpottedByMask = 0xC; // uint32[2] - EntitySpottedState_t
 
 		constexpr std::ptrdiff_t m_flFlashOverlayAlpha = 0x1504; // float32 - C_CSPlayerPawnBase 
@@ -76,7 +76,7 @@ namespace offsets
 		const std::string globalVars = "48 89 15 ?? ?? ?? ?? 48 89 42";
 		const std::string entityList = "48 89 0D ?? ?? ?? ?? E9 ?? ?? ?? ?? CC";
 		const std::string localPlayerController = "48 8B 05 ?? ?? ?? ?? 41 89 BE";
-		const std::string plantedC4 = "48 8B 1D ?? ?? ?? ?? 45 32 F6";
+		const std::string plantedC4 = "48 8B 05 ?? ?? ?? ?? 45 32 C0 48 85 C0 74 ?? 44 38 80";
 		const std::string weaponC4 =
 			"48 89 05 ?? ?? ?? ?? "
 			"F7 C1 ?? ?? ?? ?? "
