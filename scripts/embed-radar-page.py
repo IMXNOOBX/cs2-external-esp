@@ -84,6 +84,12 @@ def main() -> int:
 
     contents = render_header(page).replace("\n", "\r\n").encode("utf-8")
     if target.is_file() and target.read_bytes() == contents:
+        # Bump the timestamp so MSBuild stops running this step when only the
+        # HTML formatting changed; the generated header's content is identical.
+        try:
+            target.touch()
+        except OSError:
+            pass
         return 0
 
     target.parent.mkdir(parents=True, exist_ok=True)

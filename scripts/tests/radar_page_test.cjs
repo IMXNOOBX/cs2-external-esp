@@ -20,9 +20,15 @@ const ctx = {
     strokeText() {}, fillText(text, x, y) { labels.push({ text, x, y, font:this.font }); }
 };
 const elements = {};
-for (const id of ['radar', 'map', 'status', 'notice', 'names', 'health', 'team', 'weapon', 'player', 'reload', 'view', 'fullscreen', 'floor', 'floors']) {
+for (const id of ['radar', 'map', 'status', 'notice', 'names', 'health', 'team', 'weapon', 'player', 'reload', 'view', 'fullscreen', 'floor', 'floors', 'follow', 'zoom', 'zoom-control', 'zoom-value']) {
     elements[id] = { value: 'both', hidden: true, replaceChildren(...children) { this.children = children; }, clientWidth: 1600, clientHeight: 900, checked: true, textContent: '', style: {}, getContext() { return ctx; } };
 }
+const viewClasses = new Set();
+elements.view.classList = {
+    add(...names) { for (const name of names) viewClasses.add(name); },
+    remove(...names) { for (const name of names) viewClasses.delete(name); },
+    contains(name) { return viewClasses.has(name); }
+};
 let fullscreenFails = false;
 const listeners = {};
 const document = {
@@ -40,8 +46,13 @@ let failImage = false;
 let failSrc = '';
 let defer = false;
 const pending = [];
+const storage = { 'cs2-radar': JSON.stringify({ id: '76561198000000002' }) };
 const context = vm.createContext({
     document, window: { innerHeight: 1000, addEventListener() {} },
+    localStorage: {
+        getItem(key) { return storage[key] ?? null; },
+        setItem(key, value) { storage[key] = String(value); }
+    },
     Image: class { decode() {
         if (failImage || this.src === failSrc) return Promise.reject(new Error('unavailable'));
         return defer ? new Promise(resolve => pending.push(resolve)) : Promise.resolve();
@@ -95,7 +106,7 @@ async function updateState(snapshot) {
     failSrc = '';
     await run("loadMap('test_split')");
     assert.equal(elements.floors.hidden, false);
-    assert.deepEqual(elements.floor.children.map(option => option.textContent), ['Both', 'Upper', 'Lower']);
+    assert.deepEqual(elements.floor.children.map(option => option.textContent), ['Both', 'Your floor', 'Upper', 'Lower']);
     elements.floor.value = 'default';
     elements.floor.onchange();
     assert.equal(elements.radar.width, 1024);
@@ -129,9 +140,12 @@ async function updateState(snapshot) {
     await updateState({in_match:true,map:'test_single',roster,players:playing});
     assert.deepEqual(elements.player.children.map(option => option.textContent),
         ['Select player', 'Host', 'You', 'Your teammate', 'Dead bot']);
-    assert.ok(arcs.every(arc => arc.color === '#ff6565'));
+    // The player picked on a previous visit is restored from local storage
+    assert.equal(elements.player.value, roster[1].id);
+    assert.deepEqual(arcs.map(arc => arc.color), ['#ff6565', '#64b5ff', '#5dff8d']);
     elements.player.value = roster[1].id;
     elements.player.onchange();
+    assert.equal(JSON.parse(storage['cs2-radar']).id, roster[1].id);
     assert.deepEqual(arcs.map(arc => arc.color), ['#ff6565', '#64b5ff', '#5dff8d']);
     const options = elements.player.children;
     await updateState({in_match:true,map:'test_single',roster,players:playing});
@@ -244,5 +258,46 @@ async function updateState(snapshot) {
     await run('poll()');
     assert.equal(run('state.players.length'), 0);
     assert.match(elements.status.textContent, /Disconnected/);
-    console.log('Browser tests passed: player selection, consistent colours, death and missing updates, team changes, identity, reconnects, coordinates, floors, markers, labels, fullscreen, toggles, map races and disconnects');
+    defer = false;
+    // Track me: zooms on the selected player and follows their floor
+    await run("loadMap('test_split')");
+    run(`state = { roster: [
+        {id:'76561198000000002',name:'You',team:2},
+        {id:'76561198000000003',name:'Mate',team:2}], players: [
+        {id:'76561198000000002',name:'You',team:2,x:2,y:-2,z:-0.5,health:100},
+        {id:'76561198000000003',name:'Mate',team:2,x:1024,y:-1024,z:0,health:100}] }; updatePlayerList()`);
+    elements.player.value = '76561198000000002';
+    elements.player.onchange();
+    elements.follow.checked = true;
+    elements.follow.onchange();
+    assert.equal(run('following'), true);
+    assert.ok(elements.view.classList.contains('following'));
+    assert.equal(elements.floor.disabled, true);
+    assert.match(elements.radar.style.transform, /scale\(2\)$/);
+    assert.equal(elements.radar.width, 1024);
+    assert.deepEqual(drawnImages, [base + 'test_split_basement_radar.png']);
+    assert.deepEqual(JSON.parse(storage['cs2-radar']), { id:'76561198000000002', follow:true, zoom:200 });
+    run('state.players[0].z = 0; draw()');
+    assert.deepEqual(drawnImages, [base + 'test_split_radar.png']);
+    elements.zoom.value = '300';
+    elements.zoom.oninput();
+    assert.equal(elements['zoom-value'].textContent, '300%');
+    assert.match(elements.radar.style.transform, /scale\(3\)$/);
+    assert.equal(JSON.parse(storage['cs2-radar']).zoom, 300);
+    // Outside of tracking the floor entry uses the same selected player
+    elements.follow.checked = false;
+    elements.follow.onchange();
+    assert.equal(run('following'), false);
+    assert.equal(elements.radar.style.transform, '');
+    assert.equal(elements.floor.disabled, false);
+    elements.floor.value = '@your-floor';
+    elements.floor.onchange();
+    assert.equal(elements.radar.width, 1024);
+    assert.deepEqual(drawnImages, [base + 'test_split_radar.png']);
+    run('state.players[0].z = -0.5; draw()');
+    assert.deepEqual(drawnImages, [base + 'test_split_basement_radar.png']);
+    elements.floor.value = 'both';
+    elements.floor.onchange();
+    assert.equal(elements.radar.width, 2048);
+    console.log('Browser tests passed: player selection, saved identity, consistent colours, death and missing updates, team changes, reconnects, coordinates, floors, track and zoom, markers, labels, fullscreen, toggles, map races and disconnects');
 })().catch(error => { console.error(error); process.exitCode = 1; });
