@@ -79,8 +79,26 @@ Radar::SharingState Radar::GetSharingState() {
 
 void Radar::StopSharing() {
     auto& radar = GetInstance();
+    bool wasSharing = false;
+
+    {
+        std::lock_guard lock(radar.sharingMutex);
+        wasSharing = radar.sharing.active;
+    }
+
+    if (radar.sharingThread.joinable() && wasSharing && radar.running && !radar.closing) {
+        radar.sharingClosing = true;
+        auto deadline = std::chrono::steady_clock::now() + 300ms;
+        while (radar.running && !radar.closing && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(10ms);
+    }
+
     radar.sharingStopped = true;
-    if (radar.sharingThread.joinable()) radar.sharingThread.join();
+
+    if (radar.sharingThread.joinable()) 
+        radar.sharingThread.join();
+
+    radar.sharingClosing = false;
     std::lock_guard lock(radar.sharingMutex);
     radar.sharing = {};
 }
@@ -174,14 +192,22 @@ std::string Radar::ReadSharingOutput(HANDLE output, HANDLE process) {
                     url = candidate;
             }
         }
-        std::lock_guard lock(sharingMutex);
-        if (connected && !url.empty()) {
-            sharing.url = url + "/" + token + "/";
-            sharing.status = "Sharing radar";
-            sharing.error.clear();
-        } else if (connected) {
-            sharing.error = "Cloudflare connected, but its share link could not be read. Stop sharing and try again.";
+        bool announceUrl = false;
+        std::string readyUrl;
+        {
+            std::lock_guard lock(sharingMutex);
+            if (connected && !url.empty()) {
+                readyUrl = url + "/" + token + "/";
+                announceUrl = sharing.url != readyUrl;
+                sharing.url = readyUrl;
+                sharing.status = "Sharing radar";
+                sharing.error.clear();
+            } else if (connected) {
+                sharing.error = "Cloudflare connected, but its share link could not be read. Stop sharing and try again.";
+            }
         }
+        if (announceUrl)
+            LOGF(INFO, "Radar share link ready: {}", readyUrl);
     };
     std::array<char, 2048> buffer{};
     while (!sharingStopped) {

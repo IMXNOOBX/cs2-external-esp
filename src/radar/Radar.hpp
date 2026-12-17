@@ -32,6 +32,8 @@ private:
     std::string ReadSharingOutput(HANDLE output, HANDLE process);
 
     std::atomic<bool> running{ false };
+    std::atomic<bool> closing{ false };
+    std::atomic<bool> sharingClosing{ false };
     std::thread thread;
     std::string state = R"({"in_match":false,"map":"","players":[]})";
     std::chrono::steady_clock::time_point updated{};

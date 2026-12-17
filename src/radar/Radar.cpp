@@ -68,6 +68,8 @@ bool Radar::InitImpl() {
     }
 
     updated = {};
+    closing = false;
+    sharingClosing = false;
     running = true;
     try {
         thread = std::thread(&Radar::Thread, this);
@@ -81,12 +83,25 @@ bool Radar::InitImpl() {
         return false;
     }
 
-    LOGF(INFO, "Browser radar started on port 27080");
+    LOGF(INFO, "Browser radar ready: http://127.0.0.1:27080/{}/", token);
     return true;
 }
 
 void Radar::DestroyImpl() {
+    if (!running) {
+        StopSharing();
+        return;
+    }
+
+    closing = true;
+   
+    // Keep serving for a moment so open radar pages receive {"disconnect":true} before shutdown.
+    auto deadline = std::chrono::steady_clock::now() + 300ms;
+    while (running && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(10ms);
+
     StopSharing();
+
     if (!running.exchange(false))
         return;
 
@@ -95,6 +110,7 @@ void Radar::DestroyImpl() {
     closesocket(listener);
     listener = INVALID_SOCKET;
     WSACleanup();
+    closing = false;
 }
 
 const std::string& Radar::GetState() {
@@ -195,7 +211,11 @@ void Radar::Thread() {
             type = "font/ttf";
         }
         else if (request.starts_with(prefix + "state HTTP/1.")) {
-            body = GetState();
+            const bool fromTunnel = headers.find("\r\ncf-connecting-ip:") != std::string::npos ||
+                headers.find("\r\ncf-ray:") != std::string::npos ||
+                headers.find("\r\nx-forwarded-for:") != std::string::npos;
+            const bool disconnect = closing || (sharingClosing && fromTunnel);
+            body = disconnect ? R"({"disconnect":true})" : GetState();
             status = "200 OK";
             type = "application/json; charset=utf-8";
         }

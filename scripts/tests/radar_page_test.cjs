@@ -26,12 +26,21 @@ const elements = {};
 for (const id of ['radar', 'map', 'status', 'notice', 'names', 'health', 'team', 'weapon', 'player', 'reload', 'view', 'fullscreen', 'floor', 'floors', 'follow', 'rotate', 'rotate-control', 'zoom', 'zoom-control', 'zoom-value', 'team-2', 'team-3', 'team-2-count', 'team-3-count']) {
     elements[id] = { value: 'both', hidden: true, replaceChildren(...children) { this.children = children; }, clientWidth: 1600, clientHeight: 900, checked: true, textContent: '', style: {}, getContext() { return ctx; } };
 }
+const canvasListeners = {};
+elements.radar.addEventListener = (name, handler) => { canvasListeners[name] = handler; };
+elements.radar.getBoundingClientRect = () => {
+    const width = parseFloat(elements.radar.style.width) || elements.radar.width;
+    const height = width * elements.radar.height / elements.radar.width;
+    return { left: 0, top: 0, width, height };
+};
 let fullscreenFails = false;
 const listeners = {};
 const document = {
     createElement() { return {}; },
     getElementById(id) { return elements[id]; },
     addEventListener(name, handler) { listeners[name] = handler; },
+    body: { innerHTML: '' },
+    title: '',
     fonts: { load() { return Promise.resolve([]); } }
 };
 elements.view.requestFullscreen = async () => {
@@ -79,13 +88,24 @@ async function updateState(snapshot) {
     assert.equal(run('JSON.stringify(worldToMap({x:0,y:0}, maps.test_single.radar_info))'), '[0,0]');
     assert.equal(run('JSON.stringify(worldToMap({x:2,y:-2}, maps.test_single.radar_info))'), '[1,1]');
     await run("loadMap('test_split')");
+    assert.equal(elements.floor.value, '@default');
+    assert.equal(elements.radar.width, 1024);
+    assert.deepEqual(drawnImages, [base + 'test_split_radar.png']);
+    run(`state = { local_team:3, players: [
+        {name:'Main',team:3,x:1,y:-1,z:0,health:100},
+        {name:'Lower',team:2,x:2,y:-2,z:-0.5,health:100}] }; draw()`);
+    // Default mode shows the top map with players from both levels on it
+    assert.equal(elements.radar.width, 1024);
+    assert.deepEqual(drawnImages, [base + 'test_split_radar.png']);
+    assert.equal(arcs.length, 2);
+    assert.equal(arcs[0].args[0], 1);
+    assert.equal(arcs[1].args[0], 2);
+    elements.floor.value = 'both';
+    elements.floor.onchange();
     assert.deepEqual(drawnImages, [base + 'test_split_radar.png', base + 'test_split_basement_radar.png']);
     assert.equal(elements.radar.width, 2048);
     assert.ok(labels.some(line => line.text === 'Upper'));
     assert.ok(labels.some(line => line.text === 'Lower'));
-    run(`state = { local_team:3, players: [
-        {name:'Main',team:3,x:1,y:-1,z:0,health:100},
-        {name:'Lower',team:2,x:2,y:-2,z:-0.5,health:100}] }; draw()`);
     assert.equal(arcs.length, 2);
     assert.equal(arcs[0].args[0], 1);
     assert.equal(arcs[1].args[0], 1024 + 2);
@@ -103,7 +123,7 @@ async function updateState(snapshot) {
     failSrc = '';
     await run("loadMap('test_split')");
     assert.equal(elements.floors.hidden, false);
-    assert.deepEqual(elements.floor.children.map(option => option.textContent), ['Both', 'Your floor', 'Upper', 'Lower']);
+    assert.deepEqual(elements.floor.children.map(option => option.textContent), ['Default', 'Both', 'Your floor', 'Upper', 'Lower']);
     elements.floor.value = 'default';
     elements.floor.onchange();
     assert.equal(elements.radar.width, 1024);
@@ -126,7 +146,7 @@ async function updateState(snapshot) {
     await run("loadMap('test_single')");
     assert.equal(elements.radar.width, 1024);
     assert.equal(elements.floors.hidden, true);
-    assert.equal(elements.floor.value, 'both');
+    assert.equal(elements.floor.value, '@default');
     const roster = [
         {id:'76561198000000001',name:'Host',team:3},
         {id:'76561198000000002',name:'You',team:2},
@@ -220,8 +240,8 @@ async function updateState(snapshot) {
             assert.equal(background.color, '#3f3f46');
             assert.equal(background.w, 4);
             assert.equal(background.h, 22);
-            assert.equal(background.x + background.w, markerX - 10);
-            assert.ok(markerX - 6 - (background.x + background.w) <= 4);
+            assert.ok(Math.abs(background.x + background.w - (markerX - 9.1)) < 1e-6);
+            assert.ok(markerX - 5.1 - (background.x + background.w) <= 4 + 1e-6);
             assert.equal(background.y + background.h / 2, markerY);
             assert.equal(fill.color, '#4ade80');
             assert.equal(fill.h, 22);
@@ -242,7 +262,8 @@ async function updateState(snapshot) {
     await elements.fullscreen.onclick();
     assert.equal(elements.radar.style.width, '900px');
     await run("loadMap('test_split')");
-    assert.equal(elements.radar.style.width, '1600px');
+    assert.equal(elements.floor.value, '@default');
+    assert.equal(elements.radar.style.width, (900 * 1024 / 1056) + 'px');
     elements.floor.value = 'basement';
     elements.floor.onchange();
     assert.equal(elements.radar.style.width, (900 * 1024 / 1056) + 'px');
@@ -297,10 +318,32 @@ async function updateState(snapshot) {
     elements.follow.checked = true;
     elements.follow.onchange();
     assert.equal(run('following'), true);
-    assert.equal(elements.floor.disabled, true);
+    assert.equal(elements.floor.disabled, false);
+    assert.equal(elements.floor.value, '@default');
+    // Default floor follows on a single top map with players from both levels
+    assert.equal(elements.radar.width, 1024);
+    assert.deepEqual(drawnImages, [base + 'test_split_radar.png']);
+    assert.deepEqual(arcs.map(arc => [Math.round(arc.args[0]), Math.round(arc.args[1])]), [[512, 512], [612, 512], [512, 512]]);
+    elements.floor.value = 'default';
+    elements.floor.onchange();
+    assert.equal(elements.floor.disabled, false);
+    assert.equal(elements.radar.width, 1024);
+    assert.deepEqual(drawnImages, [base + 'test_split_radar.png']);
+    assert.deepEqual(arcs.map(arc => [Math.round(arc.args[0]), Math.round(arc.args[1])]), [[512, 512]]);
+    elements.floor.value = 'basement';
+    elements.floor.onchange();
+    assert.deepEqual(drawnImages, [base + 'test_split_basement_radar.png']);
+    assert.deepEqual(arcs.map(arc => [arc.args[0], arc.args[1]]), [[512, 512], [612, 512]]);
+    elements.floor.value = 'both';
+    elements.floor.onchange();
+    assert.equal(elements.radar.width, 2048);
+    assert.deepEqual(drawnImages, [base + 'test_split_radar.png', base + 'test_split_basement_radar.png']);
+    assert.deepEqual(arcs.map(arc => [arc.args[0], arc.args[1]]), [[1536, 512], [1636, 512], [512, 512]]);
+    elements.floor.value = '@your-floor';
+    elements.floor.onchange();
     assert.equal(elements.radar.width, 1024);
     assert.deepEqual(drawnImages, [base + 'test_split_basement_radar.png']);
-    // The followed player sits in the middle; other floors are not drawn
+    // The followed player sits in the middle of the chosen floor
     assert.deepEqual(arcs.map(arc => [arc.args[0], arc.args[1]]), [[512, 512], [612, 512]]);
     assert.deepEqual(JSON.parse(storage['cs2-radar']), { id:'76561198000000002', follow:true, rotate:false, zoom:200 });
     elements.zoom.value = '300';
@@ -338,14 +381,19 @@ async function updateState(snapshot) {
     context.window.innerHeight = 300;
     run('draw()');
     assert.equal(elements.radar.style.width, '400px');
+    assert.ok(arcs.length > 0);
+    assert.ok(arcs.every(arc => Math.abs(arc.args[2] - 5.1) < 1e-6));
     defer = false;
     await run("loadMap('test_single')");
     assert.equal(run('map.radar_info.scale'), 2);
     assert.equal(elements.radar.style.width, '300px');
+    assert.ok(arcs.length > 0);
+    assert.ok(arcs.every(arc => Math.abs(arc.args[2] - 5.1) < 1e-6));
     context.window.innerWidth = 1600;
     context.window.innerHeight = 1000;
     run('draw()');
     assert.equal(elements.radar.style.width, '800px');
+    assert.ok(arcs.every(arc => Math.abs(arc.args[2] - 5.1) < 1e-6));
     // Tracked camera interpolates between poll updates instead of jumping
     let now = 1000;
     const frames = [];
@@ -356,6 +404,8 @@ async function updateState(snapshot) {
     elements.zoom.oninput();
     elements.rotate.checked = false;
     elements.rotate.onchange();
+    elements.floor.value = '@your-floor';
+    elements.floor.onchange();
     run(`state = { roster: [{id:'p',name:'You',team:2}], players: [
         {id:'p',name:'You',team:2,yaw:0,x:2,y:-2,z:-0.5,health:100},
         {id:'m',name:'Mate',team:2,yaw:0,x:52,y:-2,z:-0.5,health:100}] }; updatePlayerList()`);
@@ -365,6 +415,7 @@ async function updateState(snapshot) {
     elements.follow.onchange();
     assert.equal(frames.length, 0);
     assert.deepEqual(arcs.map(arc => [Math.round(arc.args[0]), Math.round(arc.args[1])]), [[512, 512], [612, 512]]);
+    assert.ok(arcs.every(arc => Math.abs(arc.args[2] - 10.2) < 1e-6));
     now = 1050;
     run('state.players[0].x = 12; draw()');
     assert.equal(frames.length, 1);
@@ -380,5 +431,100 @@ async function updateState(snapshot) {
     assert.equal(frames.length, 0);
     assert.ok(Math.abs(run('trackingCamera.x') - 12) < 1e-6);
     assert.deepEqual(arcs.map(arc => [Math.round(arc.args[0]), Math.round(arc.args[1])]), [[512, 512], [592, 512]]);
-    console.log('Browser tests passed: player selection, saved identity, consistent colours, death and missing updates, team changes, reconnects, coordinates, floors, track, zoom, rotation, markers, labels, fullscreen, toggles, map races, disconnects, overlay sizing and camera smoothing');
+    // Zooming the tracked map scales markers and labels with it
+    elements.zoom.value = '300';
+    elements.zoom.oninput();
+    assert.ok(arcs.every(arc => Math.abs(arc.args[2] - 15.3) < 1e-6));
+    assert.deepEqual(arcs.map(arc => [Math.round(arc.args[0]), Math.round(arc.args[1])]), [[512, 512], [632, 512]]);
+    // Tiny overlay windows no longer magnify icons; dots scale with the map
+    context.window.innerWidth = 400;
+    context.window.innerHeight = 300;
+    run('draw()');
+    assert.equal(elements.radar.style.width, '300px');
+    assert.ok(arcs.every(arc => Math.abs(arc.args[2] - 15.3) < 1e-6));
+    context.window.innerWidth = 1600;
+    context.window.innerHeight = 1000;
+    elements.zoom.value = '200';
+    elements.zoom.oninput();
+    assert.ok(arcs.every(arc => Math.abs(arc.args[2] - 10.2) < 1e-6));
+    // Unsupported maps fall back to a grid + radar, centered on the selected player
+    run('connected = true');
+    elements.follow.checked = false;
+    elements.follow.onchange();
+    elements.player.value = '';
+    elements.player.onchange();
+    run(`state = { in_match: true, roster: [
+        {id:'me',name:'Me',team:2},
+        {id:'mate',name:'Mate',team:2},
+        {id:'enemy',name:'Enemy',team:3}], players: [
+        {id:'me',name:'Me',team:2,x:0,y:0,z:0,health:100,yaw:0},
+        {id:'mate',name:'Mate',team:2,x:1000,y:0,z:0,health:100,yaw:90},
+        {id:'enemy',name:'Enemy',team:3,x:0,y:1000,z:0,health:100,yaw:180}] }; updatePlayerList()`);
+    elements.player.value = 'me';
+    elements.player.onchange();
+    await run("loadMap('de_custom')");
+    assert.equal(run('map'), null);
+    assert.ok(arcs.some(arc => arc.args[2] === 128));
+    assert.ok(arcs.some(arc => arc.args[2] === 256));
+    assert.ok(arcs.some(arc => arc.args[2] === 384));
+    const fallbackMarkers = JSON.parse(run('JSON.stringify(renderedMarkers.map(marker => [marker.player.id, marker.x, marker.y]))'));
+    assert.deepEqual(fallbackMarkers, [['me', 512, 512], ['mate', 942, 512], ['enemy', 512, 82]]);
+    assert.ok(labels.some(line => line.text === 'Map not found'));
+    assert.ok(labels.some(line => /de_custom/.test(line.text)));
+    // Clicking a dot selects that player, including selecting yourself
+    const rect = elements.radar.getBoundingClientRect();
+    canvasListeners.click({
+        clientX: 942 * rect.width / elements.radar.width,
+        clientY: 512 * rect.height / elements.radar.height
+    });
+    assert.equal(run('selectedPlayer.id'), 'mate');
+    assert.equal(JSON.parse(storage['cs2-radar']).id, 'mate');
+    const centeredMarkers = JSON.parse(run('JSON.stringify(renderedMarkers.map(marker => [marker.player.id, marker.x, marker.y]))'));
+    assert.deepEqual(centeredMarkers.map(marker => [marker[0], Math.round(marker[1]), Math.round(marker[2])]),
+        [['me', 208, 512], ['mate', 512, 512], ['enemy', 208, 208]]);
+    canvasListeners.click({
+        clientX: centeredMarkers[0][1] * rect.width / elements.radar.width,
+        clientY: centeredMarkers[0][2] * rect.height / elements.radar.height
+    });
+    assert.equal(run('selectedPlayer.id'), 'me');
+    assert.equal(JSON.parse(storage['cs2-radar']).id, 'me');
+    // Fallback radar honors track + rotate + zoom, and state icons use repo SVGs
+    assert.match(page, /clock\.svg/);
+    assert.match(page, /cloud-off\.svg/);
+    assert.match(page, />GitHub</);
+    assert.doesNotMatch(page, /Star on GitHub/);
+    assert.doesNotMatch(page, /rgba\(56,189,248/);
+    elements.zoom.value = '100';
+    elements.zoom.oninput();
+    elements.follow.checked = true;
+    elements.follow.onchange();
+    elements.rotate.checked = true;
+    elements.rotate.onchange();
+    assert.deepEqual(JSON.parse(run('JSON.stringify(renderedMarkers.map(marker => [marker.player.id, Math.round(marker.x), Math.round(marker.y)]))')),
+        [['me', 512, 512], ['mate', 512, 82], ['enemy', 82, 512]]);
+    run('state.players[0].yaw = 90; draw()');
+    assert.deepEqual(JSON.parse(run('JSON.stringify(renderedMarkers.map(marker => [marker.player.id, Math.round(marker.x), Math.round(marker.y)]))')),
+        [['me', 512, 512], ['mate', 942, 512], ['enemy', 512, 82]]);
+    // Disconnect signals and sustained connection loss try to close the radar page
+    let closeCalls = 0;
+    context.window.close = () => { closeCalls++; };
+    const timers = [];
+    context.setTimeout = (callback, ms) => { timers.push({ callback, ms }); return timers.length; };
+    context.fetch = () => Promise.reject(new Error('offline'));
+    await run('poll()');
+    assert.equal(run('connected'), false);
+    assert.equal(timers.length, 2);
+    assert.equal(timers[0].ms, 1200);
+    timers[0].callback();
+    assert.equal(closeCalls, 1);
+    assert.equal(run('siteClosing'), true);
+    assert.match(document.body.innerHTML, /Radar disconnected/);
+    run('siteClosing = false; disconnectTimer = 0; connected = true');
+    closeCalls = 0;
+    document.body.innerHTML = '';
+    await updateState({ disconnect: true });
+    assert.equal(closeCalls, 1);
+    assert.equal(run('siteClosing'), true);
+    assert.match(document.body.innerHTML, /Radar disconnected/);
+    console.log('Browser tests passed: player selection, saved identity, consistent colours, death and missing updates, team changes, reconnects, coordinates, floors, track, zoom, rotation, markers, labels, fullscreen, toggles, map races, disconnects, overlay sizing, camera smoothing, dot selection, fallback radar and site closing');
 })().catch(error => { console.error(error); process.exitCode = 1; });
