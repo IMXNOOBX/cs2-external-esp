@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Embed the browser radar page into a C++ header.
-
-The radar page is served straight from the executable, so ``src/radar/Page.html``
-is minified and compiled into ``src/radar/Page.hpp`` as a raw string literal.
-Edit the HTML, rebuild, and the header follows: the MSBuild project and
-``scripts/build.bat`` both run this script before compiling.
-"""
+# Embed the browser radar page into a C++ header.
 
 from __future__ import annotations
 
@@ -58,8 +52,7 @@ def minify(html: str) -> str:
 
 def render_header(page: str) -> str:
     return (
-        "// Generated from Page.html by scripts/embed-radar-page.py. Do not edit by hand.\n"
-        "// Edit src/radar/Page.html instead; building the project regenerates this file.\n"
+        "// Generated from Page.html by scripts/embed-radar-page.py."
         "\n"
         "#pragma once\n"
         "\n"
@@ -84,8 +77,6 @@ def main() -> int:
 
     contents = render_header(page).replace("\n", "\r\n").encode("utf-8")
     if target.is_file() and target.read_bytes() == contents:
-        # Bump the timestamp so MSBuild stops running this step when only the
-        # HTML formatting changed; the generated header's content is identical.
         try:
             target.touch()
         except OSError:

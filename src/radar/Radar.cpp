@@ -129,6 +129,7 @@ const std::string& Radar::GetState() {
                 { "health", player.health },
                 { "weapon", player.weapon.name == "Invalid" ? "" : player.weapon.name },
                 { "weapon_icon", player.weapon.name == "Invalid" || !player.weapon.icon ? "" : player.weapon.icon },
+                { "yaw", player.view.y },
                 { "x", player.pos.x }, { "y", player.pos.y }, { "z", player.pos.z }
             });
         }

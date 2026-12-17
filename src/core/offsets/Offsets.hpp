@@ -29,6 +29,7 @@ namespace offsets
 		constexpr std::ptrdiff_t m_ArmorValue = 0x1F00; // int32
 		constexpr std::ptrdiff_t m_bIsDefusing = 0x1ED2; // bool
 		constexpr std::ptrdiff_t m_vecAbsVelocity = 0x3F8; // Vector
+		constexpr std::ptrdiff_t m_angEyeAngles = 0x3630; // QAngle (pitch, yaw, roll)
 
 		constexpr std::ptrdiff_t m_pGameSceneNode = 0x330; // CGameSceneNode*
 

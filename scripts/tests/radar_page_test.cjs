@@ -6,29 +6,26 @@ const script = page.match(/<script>([\s\S]*?)<\/script>/)[1]
     .replace('void loadMaps();', '').replace('void poll();', '');
 const arcs = [];
 const labels = [];
+const rects = [];
 const drawnImages = [];
 const textBounds = { width:40, actualBoundingBoxLeft:20, actualBoundingBoxRight:20, actualBoundingBoxAscent:10, actualBoundingBoxDescent:2 };
 const weaponBounds = { width:60, actualBoundingBoxLeft:10, actualBoundingBoxRight:30, actualBoundingBoxAscent:8, actualBoundingBoxDescent:2 };
 const ctx = {
     globalAlpha: 1,
-    clearRect() { arcs.length = 0; labels.length = 0; drawnImages.length = 0; },
+    clearRect() { arcs.length = 0; labels.length = 0; rects.length = 0; drawnImages.length = 0; },
     drawImage(image) { drawnImages.push(image.src); },
+    fillRect(x, y, w, h) { rects.push({ x, y, w, h, color:this.fillStyle }); },
     beginPath() {}, arc(...args) { arcs.push({ args, alpha:this.globalAlpha, color:this.fillStyle }); }, fill() {}, stroke() {},
+    save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, moveTo() {}, lineTo() {}, closePath() {},
     measureText() {
         return /RadarWeapons$/.test(this.font) ? weaponBounds : textBounds;
     },
     strokeText() {}, fillText(text, x, y) { labels.push({ text, x, y, font:this.font }); }
 };
 const elements = {};
-for (const id of ['radar', 'map', 'status', 'notice', 'names', 'health', 'team', 'weapon', 'player', 'reload', 'view', 'fullscreen', 'floor', 'floors', 'follow', 'zoom', 'zoom-control', 'zoom-value']) {
+for (const id of ['radar', 'map', 'status', 'notice', 'names', 'health', 'team', 'weapon', 'player', 'reload', 'view', 'fullscreen', 'floor', 'floors', 'follow', 'rotate', 'rotate-control', 'zoom', 'zoom-control', 'zoom-value', 'team-2', 'team-3', 'team-2-count', 'team-3-count']) {
     elements[id] = { value: 'both', hidden: true, replaceChildren(...children) { this.children = children; }, clientWidth: 1600, clientHeight: 900, checked: true, textContent: '', style: {}, getContext() { return ctx; } };
 }
-const viewClasses = new Set();
-elements.view.classList = {
-    add(...names) { for (const name of names) viewClasses.add(name); },
-    remove(...names) { for (const name of names) viewClasses.delete(name); },
-    contains(name) { return viewClasses.has(name); }
-};
 let fullscreenFails = false;
 const listeners = {};
 const document = {
@@ -143,6 +140,13 @@ async function updateState(snapshot) {
     // The player picked on a previous visit is restored from local storage
     assert.equal(elements.player.value, roster[1].id);
     assert.deepEqual(arcs.map(arc => arc.color), ['#ff6565', '#64b5ff', '#5dff8d']);
+    // Sidebar groups the roster by team
+    assert.equal(elements['team-2-count'].textContent, '3');
+    assert.equal(elements['team-3-count'].textContent, '1');
+    assert.match(elements['team-2'].innerHTML, /Your teammate/);
+    assert.match(elements['team-2'].innerHTML, /Dead/);
+    assert.match(elements['team-3'].innerHTML, /Host/);
+    assert.match(elements['team-2'].innerHTML, /player-row selected/);
     elements.player.value = roster[1].id;
     elements.player.onchange();
     assert.equal(JSON.parse(storage['cs2-radar']).id, roster[1].id);
@@ -188,7 +192,7 @@ async function updateState(snapshot) {
     elements.player.value = 'local';
     elements.player.onchange();
     assert.equal(arcs.length, 3);
-    assert.equal(labels.length, 9);
+    assert.equal(labels.length, 6);
     elements.team.checked = false;
     run('draw()');
     assert.equal(arcs.length, 2);
@@ -199,28 +203,42 @@ async function updateState(snapshot) {
         elements.team.checked = !!(flags & 8);
         run('draw()');
         assert.equal(arcs.length, elements.team.checked ? 3 : 2);
-        const lines = Number(elements.names.checked) + Number(elements.health.checked) + Number(elements.weapon.checked);
+        const lines = Number(elements.names.checked) + Number(elements.weapon.checked);
         assert.equal(labels.length, lines * arcs.length);
+        assert.equal(rects.length, elements.health.checked ? arcs.length * 3 : 0);
         if (lines) {
             const stack = labels.slice(0, lines);
             assert.equal(stack.some(line => line.text === 'Local'), elements.names.checked);
-            assert.equal(stack.some(line => line.text === '\u2764\uFE0F 100'), elements.health.checked);
             assert.equal(stack.some(line => line.text === '\uE000' && /RadarWeapons$/.test(line.font)), elements.weapon.checked);
+            assert.ok(!stack.some(line => line.text.includes('\u2764')));
             for (let i = 1; i < stack.length; i++) assert.ok(stack[i].y > stack[i - 1].y);
+        }
+        if (elements.health.checked) {
+            const markerX = arcs[0].args[0];
+            const markerY = arcs[0].args[1];
+            const [border, background, fill] = rects;
+            assert.equal(background.color, '#3f3f46');
+            assert.equal(background.w, 4);
+            assert.equal(background.h, 22);
+            assert.equal(background.x + background.w, markerX - 10);
+            assert.ok(markerX - 6 - (background.x + background.w) <= 4);
+            assert.equal(background.y + background.h / 2, markerY);
+            assert.equal(fill.color, '#4ade80');
+            assert.equal(fill.h, 22);
+            assert.equal(fill.y, background.y);
+            assert.equal(border.color, '#111');
         }
     }
     elements.names.checked = elements.health.checked = elements.weapon.checked = true;
     run('state.players[0].y = -200; draw()');
-    const stack = labels.slice(0, 3);
+    const stack = labels.slice(0, 2);
     const markerX = arcs[0].args[0];
     assert.equal(stack[0].x, markerX);
-    assert.equal(stack[2].x + (weaponBounds.actualBoundingBoxRight - weaponBounds.actualBoundingBoxLeft) / 2, markerX);
+    assert.equal(stack[1].x + (weaponBounds.actualBoundingBoxRight - weaponBounds.actualBoundingBoxLeft) / 2, markerX);
     const nameCenter = stack[0].y + (textBounds.actualBoundingBoxDescent - textBounds.actualBoundingBoxAscent) / 2;
-    const healthCenter = stack[1].y + (textBounds.actualBoundingBoxDescent - textBounds.actualBoundingBoxAscent) / 2;
-    const weaponCenter = stack[2].y + (weaponBounds.actualBoundingBoxDescent - weaponBounds.actualBoundingBoxAscent) / 2;
-    assert.equal(healthCenter - nameCenter, weaponCenter - healthCenter);
+    const weaponCenter = stack[1].y + (weaponBounds.actualBoundingBoxDescent - weaponBounds.actualBoundingBoxAscent) / 2;
     assert.ok(weaponCenter + (weaponBounds.actualBoundingBoxAscent + weaponBounds.actualBoundingBoxDescent) / 2 < arcs[0].args[1] - arcs[0].args[2]);
-    assert.equal(healthCenter - nameCenter, 17);
+    assert.equal(weaponCenter - nameCenter, 17);
     await elements.fullscreen.onclick();
     assert.equal(elements.radar.style.width, '900px');
     await run("loadMap('test_split')");
@@ -254,50 +272,113 @@ async function updateState(snapshot) {
     await run("loadMap('unsupported')");
     assert.equal(run('map'), null);
     assert.match(elements.notice.textContent, /No calibrated overview/);
+    assert.ok(labels.some(line => line.text === 'Map not found'));
+    assert.ok(labels.some(line => /unsupported/.test(line.text)));
+    await run("loadMap('')");
+    run("state = { in_match: false, players: [] }; draw()");
+    assert.ok(labels.some(line => line.text === 'Waiting for a match'));
+    assert.ok(labels.some(line => /join a match/i.test(line.text)));
+    assert.ok(!labels.some(line => line.text === 'Map not found'));
     context.fetch = () => Promise.reject(new Error('offline'));
     await run('poll()');
     assert.equal(run('state.players.length'), 0);
     assert.match(elements.status.textContent, /Disconnected/);
     defer = false;
-    // Track me: zooms on the selected player and follows their floor
+    // Track me: centers on the selected player, zooms, follows their floor and can rotate
     await run("loadMap('test_split')");
     run(`state = { roster: [
         {id:'76561198000000002',name:'You',team:2},
         {id:'76561198000000003',name:'Mate',team:2}], players: [
-        {id:'76561198000000002',name:'You',team:2,x:2,y:-2,z:-0.5,health:100},
-        {id:'76561198000000003',name:'Mate',team:2,x:1024,y:-1024,z:0,health:100}] }; updatePlayerList()`);
+        {id:'76561198000000002',name:'You',team:2,yaw:0,x:2,y:-2,z:-0.5,health:100},
+        {id:'76561198000000003',name:'Mate',team:2,yaw:0,x:52,y:-2,z:-0.5,health:100},
+        {id:'76561198000000004',name:'Up',team:3,yaw:0,x:2,y:-2,z:0,health:100}] }; updatePlayerList()`);
     elements.player.value = '76561198000000002';
     elements.player.onchange();
     elements.follow.checked = true;
     elements.follow.onchange();
     assert.equal(run('following'), true);
-    assert.ok(elements.view.classList.contains('following'));
     assert.equal(elements.floor.disabled, true);
-    assert.match(elements.radar.style.transform, /scale\(2\)$/);
     assert.equal(elements.radar.width, 1024);
     assert.deepEqual(drawnImages, [base + 'test_split_basement_radar.png']);
-    assert.deepEqual(JSON.parse(storage['cs2-radar']), { id:'76561198000000002', follow:true, zoom:200 });
-    run('state.players[0].z = 0; draw()');
-    assert.deepEqual(drawnImages, [base + 'test_split_radar.png']);
+    // The followed player sits in the middle; other floors are not drawn
+    assert.deepEqual(arcs.map(arc => [arc.args[0], arc.args[1]]), [[512, 512], [612, 512]]);
+    assert.deepEqual(JSON.parse(storage['cs2-radar']), { id:'76561198000000002', follow:true, rotate:false, zoom:200 });
     elements.zoom.value = '300';
     elements.zoom.oninput();
     assert.equal(elements['zoom-value'].textContent, '300%');
-    assert.match(elements.radar.style.transform, /scale\(3\)$/);
+    assert.deepEqual(arcs.map(arc => [arc.args[0], arc.args[1]]), [[512, 512], [662, 512]]);
     assert.equal(JSON.parse(storage['cs2-radar']).zoom, 300);
+    elements.rotate.checked = true;
+    elements.rotate.onchange();
+    assert.equal(run('rotating'), true);
+    assert.deepEqual(arcs.map(arc => [Math.round(arc.args[0]), Math.round(arc.args[1])]), [[512, 512], [512, 362]]);
+    assert.equal(JSON.parse(storage['cs2-radar']).rotate, true);
+    run('state.players[0].z = 0; draw()');
+    assert.deepEqual(drawnImages, [base + 'test_split_radar.png']);
+    run('state.players[0].z = -0.5; draw()');
     // Outside of tracking the floor entry uses the same selected player
+    elements.rotate.checked = false;
+    elements.rotate.onchange();
     elements.follow.checked = false;
     elements.follow.onchange();
     assert.equal(run('following'), false);
-    assert.equal(elements.radar.style.transform, '');
     assert.equal(elements.floor.disabled, false);
     elements.floor.value = '@your-floor';
     elements.floor.onchange();
     assert.equal(elements.radar.width, 1024);
-    assert.deepEqual(drawnImages, [base + 'test_split_radar.png']);
-    run('state.players[0].z = -0.5; draw()');
     assert.deepEqual(drawnImages, [base + 'test_split_basement_radar.png']);
+    run('state.players[0].z = 0; draw()');
+    assert.deepEqual(drawnImages, [base + 'test_split_radar.png']);
     elements.floor.value = 'both';
     elements.floor.onchange();
     assert.equal(elements.radar.width, 2048);
-    console.log('Browser tests passed: player selection, saved identity, consistent colours, death and missing updates, team changes, reconnects, coordinates, floors, track and zoom, markers, labels, fullscreen, toggles, map races and disconnects');
+    // Small windows behave as a map-only overlay, filling the available viewport
+    assert.match(page, /@media \(max-width: 720px\), \(max-height: 520px\)/);
+    context.window.innerWidth = 400;
+    context.window.innerHeight = 300;
+    run('draw()');
+    assert.equal(elements.radar.style.width, '400px');
+    defer = false;
+    await run("loadMap('test_single')");
+    assert.equal(run('map.radar_info.scale'), 2);
+    assert.equal(elements.radar.style.width, '300px');
+    context.window.innerWidth = 1600;
+    context.window.innerHeight = 1000;
+    run('draw()');
+    assert.equal(elements.radar.style.width, '800px');
+    // Tracked camera interpolates between poll updates instead of jumping
+    let now = 1000;
+    const frames = [];
+    context.performance = { now: () => now };
+    context.requestAnimationFrame = callback => { frames.push(callback); return frames.length; };
+    await run("loadMap('test_split')");
+    elements.zoom.value = '200';
+    elements.zoom.oninput();
+    elements.rotate.checked = false;
+    elements.rotate.onchange();
+    run(`state = { roster: [{id:'p',name:'You',team:2}], players: [
+        {id:'p',name:'You',team:2,yaw:0,x:2,y:-2,z:-0.5,health:100},
+        {id:'m',name:'Mate',team:2,yaw:0,x:52,y:-2,z:-0.5,health:100}] }; updatePlayerList()`);
+    elements.player.value = 'p';
+    elements.player.onchange();
+    elements.follow.checked = true;
+    elements.follow.onchange();
+    assert.equal(frames.length, 0);
+    assert.deepEqual(arcs.map(arc => [Math.round(arc.args[0]), Math.round(arc.args[1])]), [[512, 512], [612, 512]]);
+    now = 1050;
+    run('state.players[0].x = 12; draw()');
+    assert.equal(frames.length, 1);
+    // The new target does not snap the camera; stepping frames eases toward it
+    assert.ok(Math.abs(arcs[0].args[0] - 532) < 1e-6);
+    now += 30;
+    frames.shift()(now);
+    assert.ok(arcs[0].args[0] > 512 && arcs[0].args[0] < 532);
+    for (let i = 0; i < 30 && frames.length; i++) {
+        now += 30;
+        frames.shift()(now);
+    }
+    assert.equal(frames.length, 0);
+    assert.ok(Math.abs(run('trackingCamera.x') - 12) < 1e-6);
+    assert.deepEqual(arcs.map(arc => [Math.round(arc.args[0]), Math.round(arc.args[1])]), [[512, 512], [592, 512]]);
+    console.log('Browser tests passed: player selection, saved identity, consistent colours, death and missing updates, team changes, reconnects, coordinates, floors, track, zoom, rotation, markers, labels, fullscreen, toggles, map races, disconnects, overlay sizing and camera smoothing');
 })().catch(error => { console.error(error); process.exitCode = 1; });

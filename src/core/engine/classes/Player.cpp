@@ -111,6 +111,7 @@ bool Player::UpdatePawn() {
 		return false;
 
 	this->vel = p->read<Vec3_t>(pawn + offsets::pawn::m_vecAbsVelocity);
+	this->view = p->read<Vec3_t>(pawn + offsets::pawn::m_angEyeAngles);
 
 	this->armor = p->read<int>(pawn + offsets::pawn::m_ArmorValue);
 	this->defusing = p->read<bool>(pawn + offsets::pawn::m_bIsDefusing);
