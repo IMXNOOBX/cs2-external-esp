@@ -22,17 +22,20 @@ Snapshot Cache::CopySnapshot() {
 
 bool Cache::RefreshImpl() {
     auto p = Engine::GetProcess();
-    auto client = Engine::GetClient();
 
     if (!p)
         return false;
 
     auto now = steady_clock::now();
 
-    // Without this, we are pointless :c
-    // Its just calling game.UpdateMatrix() which has to bee updated as fast as possible
-    if (!game.Update())
+    Game next_game;
+    if (!next_game.Update())
         return false;
+
+    {
+        std::lock_guard<std::mutex> lock(mtx);
+        game.view_matrix = next_game.view_matrix;
+    }
 
 #ifdef _DEBUG
     // Testing performance
@@ -44,28 +47,36 @@ bool Cache::RefreshImpl() {
         return true; // All good
 #endif
 
-    game.UpdateEntityList();
-    globals.Update();
-    bomb.Update();
+    next_game.UpdateEntityList();
+    auto next_globals = globals;
+    auto next_bomb = bomb;
+    auto next_local = local;
+    next_globals.Update();
+    next_bomb.Update();
 
     std::vector<Player> scan;
     scan.reserve(MAX_CLIENTS);
     for (int i = 0; i < MAX_CLIENTS; i++) {
-        auto player = Player(i, game.entity_list, game.list_entry);
+        auto player = Player(i, next_game.entity_list, next_game.list_entry);
 
         if (!player.Update())
             continue;
 
         if (player.localplayer)
-            this->local = player;
+            next_local = player;
 
-        player.has_c4 = (bomb.carrier != 0 && (uintptr_t)player.pawn_controller_addr == bomb.carrier);
+        player.has_c4 = (next_bomb.carrier != 0 && (uintptr_t)player.pawn_controller_addr == next_bomb.carrier);
 
         scan.push_back(player);
     }
 
     {
         std::lock_guard<std::mutex> lock(mtx);
+        game.entity_list = next_game.entity_list;
+        game.list_entry = next_game.list_entry;
+        globals = next_globals;
+        bomb = next_bomb;
+        local = std::move(next_local);
         players = std::move(scan);
 
         duration = duration_cast<std::chrono::milliseconds>(last - now);
