@@ -1,7 +1,5 @@
 # UI Theme System
 
-<small>Theme documentation generated with AI assistance and reviewed for accuracy.</small>
-
 The project now supports custom UI themes through the **scripting API**. Themes have been merged into the scripting system, so there is no separate theme format or theme loader.
 
 For scripting syntax and commands, see the [`./SCRIPTING.md`](./SCRIPTING.md).

@@ -21,6 +21,14 @@ del msvc_compat.obj
 
 :skip_gen
 
+echo embedding radar page
+python "%~dp0embed-radar-page.py"
+if errorlevel 1 (
+    echo build failed: could not embed the radar page.
+    pause
+    exit /b 1
+)
+
 set INCLUDES=-Isrc ^
              -Isrc/external ^
              -Isrc/external/Solis/runtime ^
@@ -75,6 +83,9 @@ set SRCS=scripts\msvc\compatibility.cpp ^
          src/gui/renderer/Renderer.cpp ^
          src/gui/renderer/window/Window.cpp ^
          src/main.cpp ^
+         src/radar/Cloudflared.cpp ^
+         src/radar/Radar.cpp ^
+         src/radar/Sharing.cpp ^
          src/updater/http/HttpHelper.cpp ^
          src/updater/Updater.cpp
 

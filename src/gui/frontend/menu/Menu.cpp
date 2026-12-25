@@ -2,6 +2,7 @@
 #include <cstring>
 #include "core/scripting/Scripting.hpp"
 #include "core/engine/cache/Cache.hpp"
+#include "radar/Radar.hpp"
 #include "gui/renderer/Renderer.hpp" // Circular dependency
 #include "gui/renderer/window/Window.hpp" // Circular dependency
 #include "assets/fonts/Icons.h"
@@ -295,6 +296,81 @@ void Menu::RenderImpl() {
 						ImGui::Checkbox("Disable Rotation", &cfg::world::radar::no_rotate);
 					}
 					ImGui::EndDisabled();
+					if (ImGui::Checkbox("Browser radar", &cfg::world::radar::external)) {
+						if (cfg::world::radar::external)
+							cfg::world::radar::external = Radar::Init();
+						else
+							Radar::Destroy();
+					}
+					auto radarUrl = cfg::world::radar::external ? Radar::GetUrl() : std::string{};
+					ImGui::SameLine();
+					ImGui::BeginDisabled(radarUrl.empty());
+					if (ImGui::Button("Open##local")) {
+						const auto result = reinterpret_cast<intptr_t>(ShellExecuteA(
+							nullptr,
+							"open",
+							radarUrl.c_str(),
+							nullptr,
+							nullptr,
+							SW_SHOWNORMAL));
+						if (result <= 32)
+							LOGF(WARNING, "Failed to open {}", radarUrl);
+					}
+					ImGui::SetItemTooltip("Open the browser radar in your default browser.");
+					ImGui::SameLine();
+					if (ImGui::Button("Copy##local"))
+						ImGui::SetClipboardText(radarUrl.c_str());
+					ImGui::SetItemTooltip("Copy the browser radar URL to the clipboard.");
+					ImGui::EndDisabled();
+					if (cfg::world::radar::external) {
+						auto sharing = Radar::GetSharingState();
+						bool cloudShare = sharing.active;
+						if (ImGui::Checkbox("Cloud share", &cloudShare)) {
+							if (cloudShare)
+								Radar::Share();
+							else
+								Radar::StopSharing();
+							sharing = Radar::GetSharingState();
+						}
+						ImGui::SetItemTooltip("Anyone with the share link can view the radar.");
+						ImGui::SameLine();
+						ImGui::BeginDisabled(sharing.url.empty());
+						if (ImGui::Button("Open##cloud")) {
+							const auto result = reinterpret_cast<intptr_t>(ShellExecuteA(
+								nullptr,
+								"open",
+								sharing.url.c_str(),
+								nullptr,
+								nullptr,
+								SW_SHOWNORMAL));
+							if (result <= 32)
+								LOGF(WARNING, "Failed to open {}", sharing.url);
+						}
+						ImGui::SetItemTooltip("Open the shared radar in your default browser.");
+						ImGui::SameLine();
+						if (ImGui::Button("Copy##cloud"))
+							ImGui::SetClipboardText(sharing.url.c_str());
+						ImGui::SetItemTooltip("Copy the shared radar link to the clipboard.");
+						ImGui::EndDisabled();
+						if (!sharing.url.empty()) {
+							ImGui::SameLine();
+							if (ImGui::Button("Regen##cloud")) {
+								Radar::StopSharing();
+								Radar::Share();
+								sharing = Radar::GetSharingState();
+							}
+							ImGui::SetItemTooltip("Starts a new tunnel. The current link will stop working.");
+							ImGui::SameLine();
+							ImGui::AlignTextToFramePadding();
+							ImGui::TextDisabled("(?)");
+							ImGui::SetItemTooltip("Cloudflare links may take a moment to become available.");
+						}
+						if (sharing.active && sharing.url.empty() && sharing.error.empty()) {
+							ImGui::ProgressBar(-static_cast<float>(ImGui::GetTime()), ImVec2(-1, 0), sharing.status.c_str());
+						}
+						if (!sharing.error.empty())
+							ImGui::TextWrapped("%s", sharing.error.c_str());
+					}
 				}
 				else if (active_tab == Tab::SCRIPTS)
 				{
