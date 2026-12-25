@@ -302,29 +302,59 @@ void Menu::RenderImpl() {
 						else
 							Radar::Destroy();
 					}
+					auto radarUrl = cfg::world::radar::external ? Radar::GetUrl() : std::string{};
+					ImGui::SameLine();
+					ImGui::BeginDisabled(radarUrl.empty());
+					if (ImGui::Button("Open##local")) {
+						const auto result = reinterpret_cast<intptr_t>(ShellExecuteA(
+							nullptr,
+							"open",
+							radarUrl.c_str(),
+							nullptr,
+							nullptr,
+							SW_SHOWNORMAL));
+						if (result <= 32)
+							LOGF(WARNING, "Failed to open {}", radarUrl);
+					}
+					ImGui::SetItemTooltip("Open the browser radar in your default browser.");
+					ImGui::SameLine();
+					if (ImGui::Button("Copy##local"))
+						ImGui::SetClipboardText(radarUrl.c_str());
+					ImGui::SetItemTooltip("Copy the browser radar URL to the clipboard.");
+					ImGui::EndDisabled();
 					if (cfg::world::radar::external) {
-						auto radarUrl = Radar::GetUrl();
-						ImGui::TextUnformatted(radarUrl.c_str());
-						if (ImGui::Button("Copy radar URL"))
-							ImGui::SetClipboardText(radarUrl.c_str());
-						ImGui::SameLine();
 						auto sharing = Radar::GetSharingState();
-						if (sharing.active) {
-							if (ImGui::Button("Stop sharing")) {
+						bool cloudShare = sharing.active;
+						if (ImGui::Checkbox("Cloud share", &cloudShare)) {
+							if (cloudShare)
+								Radar::Share();
+							else
 								Radar::StopSharing();
-								sharing = {};
-							}
-						} else if (ImGui::Button("Share radar")) {
-							Radar::Share();
 							sharing = Radar::GetSharingState();
 						}
 						ImGui::SetItemTooltip("Anyone with the share link can view the radar.");
+						ImGui::SameLine();
+						ImGui::BeginDisabled(sharing.url.empty());
+						if (ImGui::Button("Open##cloud")) {
+							const auto result = reinterpret_cast<intptr_t>(ShellExecuteA(
+								nullptr,
+								"open",
+								sharing.url.c_str(),
+								nullptr,
+								nullptr,
+								SW_SHOWNORMAL));
+							if (result <= 32)
+								LOGF(WARNING, "Failed to open {}", sharing.url);
+						}
+						ImGui::SetItemTooltip("Open the shared radar in your default browser.");
+						ImGui::SameLine();
+						if (ImGui::Button("Copy##cloud"))
+							ImGui::SetClipboardText(sharing.url.c_str());
+						ImGui::SetItemTooltip("Copy the shared radar link to the clipboard.");
+						ImGui::EndDisabled();
 						if (!sharing.url.empty()) {
-							ImGui::TextWrapped("%s", sharing.url.c_str());
-							if (ImGui::Button("Copy share link"))
-								ImGui::SetClipboardText(sharing.url.c_str());
 							ImGui::SameLine();
-							if (ImGui::Button("Regenerate link")) {
+							if (ImGui::Button("Regen##cloud")) {
 								Radar::StopSharing();
 								Radar::Share();
 								sharing = Radar::GetSharingState();
